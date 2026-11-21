@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-mineral-950 font-sans text-stone-200 antialiased;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgba(217, 184, 74, 0.35);
+    color: #fff;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #060807;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: linear-gradient(#194e34, #a88418);
+    border-radius: 999px;
+  }
+
+  :focus-visible {
+    outline: 2px solid #22e5ff;
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .container-x {
+    @apply mx-auto w-full max-w-7xl px-5 sm:px-8;
+  }
+
+  .section-y {
+    @apply py-24 sm:py-32;
+  }
+
+  .glass {
+    @apply border border-white/10 bg-white/[0.04] backdrop-blur-xl;
+  }
+
+  .glass-strong {
+    @apply border border-white/10 bg-mineral-900/70 backdrop-blur-2xl;
+  }
+
+  .text-gradient {
+    @apply animate-shimmer bg-gradient-to-r from-gold-200 via-gold-400 to-aqua bg-clip-text text-transparent;
+    background-size: 200% auto;
+  }
+
+  .eyebrow {
+    @apply inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-400/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-gold-300;
+  }
+
+  .section-title {
+    @apply font-display text-4xl font-semibold leading-tight text-white sm:text-5xl;
+  }
+
+  .bg-aurora {
+    background:
+      radial-gradient(ellipse 70% 50% at 15% 10%, rgba(33, 123, 75, 0.35), transparent 60%),
+      radial-gradient(ellipse 60% 45% at 90% 25%, rgba(34, 229, 255, 0.12), transparent 60%),
+      radial-gradient(ellipse 70% 60% at 50% 100%, rgba(201, 162, 39, 0.14), transparent 60%),
+      #060807;
+  }
+}
