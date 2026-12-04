@@ -1,18 +1,3 @@
-// import React from 'react'
-// import ReactDOM from 'react-dom/client'
-// import { BrowserRouter } from 'react-router-dom'
-// import App from './App'
-// import './index.css'
-
-// ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-//   <React.StrictMode>
-//     <BrowserRouter>
-//       <App />
-//     </BrowserRouter>
-//   </React.StrictMode>,
-// )
-
-// src/main.tsx
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
@@ -20,43 +5,38 @@ import { GeniusPayProvider } from 'geniuspay-react'
 import App from './App'
 import './index.css'
 
+// Proxy GeniusPay en développement (contourne le CORS)
 if (import.meta.env.DEV) {
-  const originalFetch = window.fetch;
+  const originalFetch = window.fetch
   window.fetch = async (input, init) => {
-    let urlString = typeof input === 'string' ? input : (input instanceof Request ? input.url : '');
-    
-    // On cible à la fois geniuspay.ci et pay.geniuspay.ci
+    const urlString =
+      typeof input === 'string'
+        ? input
+        : input instanceof Request
+          ? input.url
+          : ''
+
     if (urlString.includes('geniuspay.ci')) {
-      const url = new URL(urlString);
-      // On reconstruit l'URL en supprimant un éventuel doublon "/payments/payments"
-      let pathname = url.pathname;
-      if (pathname.includes('/payments/payments')) {
-        pathname = pathname.replace('/payments/payments', '/payments');
-      }
-      
-      const newUrl = `/api-geniuspay${pathname}${url.search}`;
-      
-      if (typeof input === 'string') {
-        input = newUrl;
-      } else if (input instanceof Request) {
-        input = new Request(newUrl, input);
-      }
+      const url = new URL(urlString)
+      let pathname = url.pathname.replace('/payments/payments', '/payments')
+      const newUrl = `/api-geniuspay${pathname}${url.search}`
+      input = typeof input === 'string' ? newUrl : new Request(newUrl, { method: (input as Request).method, headers: (input as Request).headers, body: (input as Request).body })
     }
-    return originalFetch(input, init);
-  };
+    return originalFetch(input, init)
+  }
 }
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
-    <GeniusPayProvider
-      config={{
-        apiKey: import.meta.env.VITE_GENIUSPAY_PUBLIC_KEY,
-        sandbox: true, 
-      }}
-    >
-      <BrowserRouter>
+    <BrowserRouter>
+      <GeniusPayProvider
+        config={{
+          apiKey:  import.meta.env.VITE_GENIUSPAY_PUBLIC_KEY,
+          sandbox: true,
+        }}
+      >
         <App />
-      </BrowserRouter>
-    </GeniusPayProvider>
+      </GeniusPayProvider>
+    </BrowserRouter>
   </React.StrictMode>,
 )

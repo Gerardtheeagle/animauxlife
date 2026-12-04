@@ -9,6 +9,7 @@ const EspecesPage = lazy(() => import('./pages/EspecesPage'))
 const ConservationPage = lazy(() => import('./pages/ConservationPage'))
 const PremiumPage = lazy(() => import('./pages/PremiumPage'))
 const ContactPage = lazy(() => import('./pages/ContactPage'))
+const DownloadPage = lazy(() => import('./pages/DownloadPage'))
 const ParticlesBackground = lazy(() => import('./components/three/ParticlesBackground'))
 
 function PageFallback() {
@@ -55,6 +56,7 @@ export default function App() {
               <Route path="/conservation" element={<ConservationPage />} />
               <Route path="/premium" element={<PremiumPage />} />
               <Route path="/contact" element={<ContactPage />} />
+              <Route path="/telechargement" element={<DownloadPage />} />
               {/* Fallback : redirige vers l'accueil */}
               <Route path="*" element={<HomePage />} />
             </Routes>
