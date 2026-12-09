@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import type { CategoryFilter } from '../data/species'
 import type { Species } from '../types'
 import { SpeciesGrid } from '../components/SpeciesGrid'
@@ -12,41 +12,46 @@ export default function EspecesPage() {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>('Tous')
 
+  const handleSelect = (s: Species) => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setSelected(s)
+  }
+
+  const handleBack = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setSelected(null)
+  }
+
   return (
-    <AnimatePresence mode="wait">
-      {selected ? (
+    <div className="relative">
+      {/* Grille — cachée instantanément quand un animal est sélectionné */}
+      <div style={{ display: selected ? 'none' : 'block' }}>
+        <SpeciesGrid
+          query={query}
+          onQueryChange={setQuery}
+          category={category}
+          onCategoryChange={setCategory}
+          onSelect={handleSelect}
+        />
+      </div>
+
+      {/* Détail — monté avec animation dès le clic */}
+      {selected && (
         <motion.div
-          key={`detail-${selected.id}`}
-          initial={{ opacity: 0, y: 30 }}
+          key={selected.id}
+          initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
           className="pb-24"
         >
           <SpeciesDetail
             species={selected}
-            onBack={() => setSelected(null)}
-            onSelect={setSelected}
+            onBack={handleBack}
+            onSelect={handleSelect}
             onPremium={() => navigate('/premium')}
           />
         </motion.div>
-      ) : (
-        <motion.div
-          key="especes-grid"
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <SpeciesGrid
-            query={query}
-            onQueryChange={setQuery}
-            category={category}
-            onCategoryChange={setCategory}
-            onSelect={setSelected}
-          />
-        </motion.div>
       )}
-    </AnimatePresence>
+    </div>
   )
 }

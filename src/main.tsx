@@ -32,7 +32,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
       <GeniusPayProvider
         config={{
           apiKey:  import.meta.env.VITE_GENIUSPAY_PUBLIC_KEY,
-          sandbox: true,
+          sandbox: import.meta.env.DEV, // true en dev, false en production
         }}
       >
         <App />
