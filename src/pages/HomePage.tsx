@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import type { CategoryFilter } from '../data/species'
 import type { Species } from '../types'
 import { Hero } from '../components/Hero'
@@ -30,64 +30,34 @@ export default function HomePage() {
     scrollToSpecies()
   }
 
-  const openSpecies = (s: Species) => setSelected(s)
+  const handleSelect = (s: Species) => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setSelected(s)
+  }
+
+  const handleBack = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setSelected(null)
+  }
 
   return (
-    <AnimatePresence mode="wait">
-      {selected ? (
-        <motion.div
-          key={`detail-${selected.id}`}
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="pb-24"
-        >
-          <SpeciesDetail
-            species={selected}
-            onBack={() => setSelected(null)}
-            onSelect={openSpecies}
-            onPremium={() => navigate('/premium')}
-          />
-        </motion.div>
-      ) : (
-        <motion.div
-          key="home-content"
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {/* 1. Hero plein écran */}
-          <Hero
-            onSelectSpecies={openSpecies}
-            onSearch={handleSearch}
-            onExplore={scrollToSpecies}
-            onPremium={() => navigate('/premium')}
-          />
-
-          {/* 2. Ticker de faits animaliers — transition visuelle */}
-          <AnimalFacts />
-
-          {/* 3. Espèces à la une — cartes 3D hover */}
-          <FeaturedSpecies onSelect={openSpecies} />
-
-          {/* 4. Pourquoi étudier les animaux — parallax + piliers */}
-          <WhyStudyAnimals />
-
-          {/* 5. Biodiversité en chiffres — radar + CountUp */}
-          <WorldStatsSection />
-
-          {/* 6. Journal de terrain — scroll horizontal */}
-          <FieldNotes />
-
-          {/* 7. Méthodes scientifiques — animations gauche/droite */}
-          <ScienceSection />
-
-          {/* 9. CTA marketing — shimmer + particules */}
-          <MarketingCTA />
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div className="relative">
+      {/* Page d'accueil — cachée instantanément quand un animal est sélectionné */}
+      <div style={{ display: selected ? 'none' : 'block' }}>
+        <Hero
+          onSelectSpecies={handleSelect}
+          onSearch={handleSearch}
+          onExplore={scrollToSpecies}
+          onPremium={() => navigate('/premium')}
+        />
+        <AnimalFacts />
+        <FeaturedSpecies onSelect={handleSelect} />
+        <WhyStudyAnimals />
+        <WorldStatsSection />
+        <FieldNotes />
+        <ScienceSection />
+        <MarketingCTA />
+      </div>
+    </div>
   )
 }

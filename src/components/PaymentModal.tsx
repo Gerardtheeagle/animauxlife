@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Check, CreditCard, Loader2, Lock, Smartphone, Wallet, X } from 'lucide-react'
+import { CreditCard, Loader2, Lock, Mail, Smartphone, Wallet, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { usePayment } from 'geniuspay-react'
 import { PRICES, formatPrice, getCurrency } from '../data/pricing'
 import type { Billing, CurrencyCode } from '../types'
 import { Field, inputCls } from './ui/Field'
 import { MagneticButton } from './ui/MagneticButton'
+import HCaptchaLib from '@hcaptcha/react-hcaptcha'
+import { HCaptcha } from './ui/HCaptcha'
+import { savePendingOrder, sendPaymentEmail } from '../services/emailService'
 
 type Method = 'card' | 'paypal' | 'wave' | 'orange'
-type Status = 'idle' | 'processing' | 'success'
 type Errors = Partial<Record<string, string>>
 
 interface PaymentModalProps {
@@ -26,14 +30,14 @@ interface MethodDef {
 }
 
 const METHODS: MethodDef[] = [
-  { id: 'card', label: 'Carte bancaire', hint: 'Visa · Mastercard', icon: CreditCard },
-  { id: 'paypal', label: 'PayPal', hint: 'Compte PayPal', icon: Wallet },
-  { id: 'wave', label: 'Wave', hint: 'Mobile money', icon: Smartphone },
-  { id: 'orange', label: 'Orange Money', hint: 'Mobile money', icon: Smartphone },
+  { id: 'card',   label: 'Carte bancaire', hint: 'Visa · Mastercard', icon: CreditCard },
+  { id: 'paypal', label: 'PayPal',          hint: 'Compte PayPal',    icon: Wallet },
+  { id: 'wave',   label: 'Wave',            hint: 'Mobile money',     icon: Smartphone },
+  { id: 'orange', label: 'Orange Money',    hint: 'Mobile money',     icon: Smartphone },
 ]
 
 const DIAL_CODES = [
-  { code: '+225', label: 'Côte d’Ivoire' },
+  { code: '+225', label: "Côte d'Ivoire" },
   { code: '+221', label: 'Sénégal' },
   { code: '+223', label: 'Mali' },
   { code: '+226', label: 'Burkina Faso' },
@@ -42,124 +46,131 @@ const DIAL_CODES = [
   { code: '+237', label: 'Cameroun' },
 ]
 
+const PLAN_LABELS: Record<Billing, string> = {
+  annual:  'Sauvage',
+  monthly: 'Domestique',
+  bundle:  'Pack Intégral',
+}
+
+const emailValid = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+
 const formatCard = (v: string) =>
-  v
-    .replace(/\D/g, '')
-    .slice(0, 19)
-    .replace(/(.{4})/g, '$1 ')
-    .trim()
+  v.replace(/\D/g, '').slice(0, 16).replace(/(.{4})/g, '$1 ').trim()
 
 const formatExpiry = (v: string) => {
   const d = v.replace(/\D/g, '').slice(0, 4)
   return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d
 }
 
-function luhn(num: string): boolean {
-  const digits = num.replace(/\D/g, '')
-  if (digits.length < 13) return false
-  let sum = 0
-  let alt = false
-  for (let i = digits.length - 1; i >= 0; i--) {
-    let n = Number(digits[i])
-    if (alt) {
-      n *= 2
-      if (n > 9) n -= 9
-    }
-    sum += n
-    alt = !alt
-  }
-  return sum % 10 === 0
-}
-
-function cardBrand(num: string): 'Visa' | 'Mastercard' | null {
-  const d = num.replace(/\D/g, '')
-  if (d.startsWith('4')) return 'Visa'
-  if (/^(5[1-5]|2[2-7])/.test(d)) return 'Mastercard'
-  return null
-}
-
-function expiryValid(v: string): boolean {
-  const m = /^(\d{2})\/(\d{2})$/.exec(v)
-  if (!m) return false
-  const month = Number(m[1])
-  const year = 2000 + Number(m[2])
-  if (month < 1 || month > 12) return false
-  const now = new Date()
-  return year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1)
-}
-
-const emailValid = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
-
 export function PaymentModal({ billing, currency, onClose }: PaymentModalProps) {
+  const navigate = useNavigate()
+  const { pay, isLoading, error: payError } = usePayment()
+
   const cfa = getCurrency(currency).cfa
-  const [method, setMethod] = useState<Method>(cfa ? 'wave' : 'card')
-  const [status, setStatus] = useState<Status>('idle')
-  const [errors, setErrors] = useState<Errors>({})
-
-  const [cardName, setCardName] = useState('')
+  const [method,     setMethod]     = useState<Method>(cfa ? 'wave' : 'card')
+  const [errors,     setErrors]     = useState<Errors>({})
+  const [email,      setEmail]      = useState('')
+  const [cardName,   setCardName]   = useState('')
   const [cardNumber, setCardNumber] = useState('')
-  const [expiry, setExpiry] = useState('')
-  const [cvc, setCvc] = useState('')
-  const [email, setEmail] = useState('')
-  const [dial, setDial] = useState('+225')
-  const [phone, setPhone] = useState('')
+  const [expiry,     setExpiry]     = useState('')
+  const [cvc,        setCvc]        = useState('')
+  const [dial,       setDial]       = useState('+225')
+  const [phone,      setPhone]      = useState('')
+  const [isSending,  setIsSending]  = useState(false)
 
-  const timer = useRef<number | undefined>(undefined)
-  const amount = PRICES[currency][billing]
-  const total = formatPrice(amount, currency)
-  const planLabel = billing === 'annual' ? 'Sauvage' : billing === 'bundle' ? 'Pack Intégral' : 'Domestique'
+  const captchaRef = useRef<HCaptchaLib>(null)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
 
-  // Ordre des moyens de paiement : mobile money en premier pour le FCFA
-  const methods = cfa
-    ? [...METHODS].sort((a, b) => Number(b.id === 'wave' || b.id === 'orange') - Number(a.id === 'wave' || a.id === 'orange'))
-    : METHODS
+  const planLabel = PLAN_LABELS[billing]
+  const amount    = PRICES[currency][billing]
+  const total     = formatPrice(amount, currency)
 
+  // Fermeture au clavier + blocage du scroll
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prev
-      window.clearTimeout(timer.current)
     }
   }, [onClose])
 
+  const methods = cfa
+    ? [...METHODS].sort(
+        (a, b) =>
+          Number(b.id === 'wave' || b.id === 'orange') -
+          Number(a.id === 'wave' || a.id === 'orange'),
+      )
+    : METHODS
+
   const validate = (): Errors => {
     const e: Errors = {}
+    if (!emailValid(email)) e.email = 'Adresse e-mail invalide.'
+    if (!captchaToken)      e.captcha = 'Veuillez valider le captcha.'
     if (method === 'card') {
-      if (cardName.trim().length < 2) e.cardName = 'Nom du titulaire requis.'
-      if (!luhn(cardNumber)) e.cardNumber = 'Numéro de carte invalide.'
-      if (!expiryValid(expiry)) e.expiry = 'Date invalide (MM/AA).'
-      if (!/^\d{3,4}$/.test(cvc)) e.cvc = 'CVC invalide.'
-    } else if (method === 'paypal') {
-      if (!emailValid(email)) e.email = 'Adresse e-mail invalide.'
-    } else {
+      if (cardName.trim().length < 2)             e.cardName   = 'Nom du titulaire requis.'
+      if (cardNumber.replace(/\s/g, '').length < 13) e.cardNumber = 'Numéro de carte invalide.'
+      if (!/^\d{2}\/\d{2}$/.test(expiry))         e.expiry     = 'Date invalide (MM/AA).'
+      if (!/^\d{3,4}$/.test(cvc))                 e.cvc        = 'CVC invalide.'
+    } else if (method !== 'paypal') {
       const digits = phone.replace(/\D/g, '')
       if (digits.length < 8 || digits.length > 10) e.phone = 'Numéro de téléphone invalide.'
     }
     return e
   }
 
-  const submit = (ev: FormEvent) => {
+  const submit = async (ev: FormEvent) => {
     ev.preventDefault()
     const e = validate()
     setErrors(e)
     if (Object.keys(e).length > 0) return
-    setStatus('processing')
-    // Simulation : remplacez par l'appel à votre prestataire de paiement
-    timer.current = window.setTimeout(() => setStatus('success'), 1900)
+
+    // URL vers laquelle GeniusPay redirige l'utilisateur après paiement
+    const returnUrl = `${window.location.origin}/telechargement?plan=${billing}&email=${encodeURIComponent(email)}`
+
+    try {
+      const payment = await pay({
+        amount,
+        currency,
+        description: `AnimauxLife — Plan ${planLabel}`,
+        customer:    { email },
+        metadata:    { plan: billing, product: 'AnimauxLife Premium', email },
+        successUrl:  returnUrl,
+        errorUrl:    `${window.location.origin}/premium`,
+      } as Parameters<typeof pay>[0])
+
+      if (payment?.paymentUrl) {
+        // ── Paiement asynchrone (carte, PayPal…) ──────────────────────────────
+        // GeniusPay redirige l'utilisateur vers son portail externe.
+        // On stocke plan + email en sessionStorage AVANT de quitter la page.
+        // La page /telechargement les récupérera au retour si les query params
+        // venaient à manquer.
+        savePendingOrder(billing, email)
+        window.location.href = payment.paymentUrl
+
+      } else {
+        // ── Paiement synchrone (mobile money confirmé immédiatement) ──────────
+        setIsSending(true)
+        try {
+          await sendPaymentEmail({ toEmail: email, plan: billing })
+        } catch (err) {
+          // L'email n'a pas pu être envoyé, mais le paiement est validé.
+          // La page /telechargement gérera une 2e tentative.
+          console.warn('Email non envoyé immédiatement :', err)
+        }
+        setIsSending(false)
+        navigate(`/telechargement?plan=${billing}&email=${encodeURIComponent(email)}`)
+        onClose()
+      }
+    } catch {
+      captchaRef.current?.resetCaptcha()
+      setCaptchaToken(null)
+    }
   }
 
-  const switchMethod = (m: Method) => {
-    setMethod(m)
-    setErrors({})
-  }
-
-  const brand = cardBrand(cardNumber)
+  const busy = isLoading || isSending
 
   return (
     <motion.div
@@ -189,197 +200,189 @@ export function PaymentModal({ billing, currency, onClose }: PaymentModalProps) 
           <X size={18} />
         </button>
 
-        {status === 'success' ? (
-          <div className="flex flex-col items-center py-10 text-center">
-            <motion.span
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', stiffness: 260, damping: 16 }}
-              className="flex h-20 w-20 items-center justify-center rounded-full bg-forest-500/20 text-forest-300 shadow-[0_0_40px_rgba(79,182,122,0.4)]"
+        <form onSubmit={submit} noValidate>
+          <h2 id="payment-title" className="font-display text-3xl text-white">
+            Paiement sécurisé
+          </h2>
+          <p className="mt-1 text-sm text-stone-400">
+            {planLabel} · <span className="font-semibold text-gold-300">{total}</span>
+          </p>
+
+          {/* ── Email ──────────────────────────────────────────────── */}
+          <div className="mt-6">
+            <Field
+              label="Votre adresse e-mail"
+              htmlFor="pay-email"
+              error={errors.email}
+              hint="Vos PDF seront envoyés à cette adresse après paiement."
             >
-              <Check size={40} />
-            </motion.span>
-            <h2 id="payment-title" className="mt-6 font-display text-3xl text-white">
-              Bienvenue chez AnimauxLife Premium !
-            </h2>
-            <p className="mt-3 max-w-md text-sm text-stone-400">
-              {planLabel} — {total}. Ceci est une simulation : aucun paiement réel n’a été effectué.
-            </p>
-            <div className="mt-8">
-              <MagneticButton variant="primary" onClick={onClose}>
-                Continuer
-              </MagneticButton>
-            </div>
+              <div className="relative">
+                <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-stone-500">
+                  <Mail size={15} />
+                </span>
+                <input
+                  id="pay-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="vous@exemple.com"
+                  className={`${inputCls} pl-9`}
+                  disabled={busy}
+                />
+              </div>
+            </Field>
           </div>
-        ) : (
-          <form onSubmit={submit} noValidate>
-            <h2 id="payment-title" className="font-display text-3xl text-white">
-              Paiement sécurisé
-            </h2>
-            <p className="mt-1 text-sm text-stone-400">
-              {planLabel} · <span className="font-semibold text-gold-300">{total}</span>
-            </p>
 
-            <div role="tablist" aria-label="Moyen de paiement" className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {methods.map(({ id, label, hint, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={method === id}
-                  onClick={() => switchMethod(id)}
-                  className={`rounded-2xl border px-3 py-3 text-left transition ${
-                    method === id
-                      ? 'border-gold-400/70 bg-gold-400/10 shadow-gold'
-                      : 'border-white/10 bg-white/5 hover:border-white/25'
-                  }`}
-                >
-                  <Icon size={18} className={method === id ? 'text-gold-400' : 'text-stone-400'} />
-                  <span className="mt-2 block text-sm font-medium text-white">{label}</span>
-                  <span className="block text-[11px] text-stone-500">{hint}</span>
-                </button>
-              ))}
-            </div>
+          {/* ── Méthode de paiement ───────────────────────────────── */}
+          <div
+            role="tablist"
+            aria-label="Moyen de paiement"
+            className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4"
+          >
+            {methods.map(({ id, label, hint, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={method === id}
+                onClick={() => { setMethod(id); setErrors({}) }}
+                disabled={busy}
+                className={`rounded-2xl border px-3 py-3 text-left transition ${
+                  method === id
+                    ? 'border-gold-400/70 bg-gold-400/10 shadow-gold'
+                    : 'border-white/10 bg-white/5 hover:border-white/25'
+                }`}
+              >
+                <Icon size={18} className={method === id ? 'text-gold-400' : 'text-stone-400'} />
+                <span className="mt-2 block text-sm font-medium text-white">{label}</span>
+                <span className="block text-[11px] text-stone-500">{hint}</span>
+              </button>
+            ))}
+          </div>
 
-            <div className="mt-6 space-y-4">
-              {method === 'card' && (
-                <>
-                  <Field label="Titulaire de la carte" htmlFor="pay-name" error={errors.cardName}>
-                    <input
-                      id="pay-name"
-                      className={inputCls}
-                      autoComplete="cc-name"
-                      value={cardName}
-                      onChange={(e) => setCardName(e.target.value)}
-                      placeholder="Nom Prénom"
-                    />
-                  </Field>
-                  <Field
-                    label="Numéro de carte"
-                    htmlFor="pay-number"
-                    error={errors.cardNumber}
-                    hint="Carte de test : 4242 4242 4242 4242"
-                  >
-                    <div className="relative">
-                      <input
-                        id="pay-number"
-                        className={`${inputCls} pr-24`}
-                        inputMode="numeric"
-                        autoComplete="cc-number"
-                        value={cardNumber}
-                        onChange={(e) => setCardNumber(formatCard(e.target.value))}
-                        placeholder="0000 0000 0000 0000"
-                      />
-                      {brand && (
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-white/10 px-2 py-0.5 text-xs font-semibold text-white">
-                          {brand}
-                        </span>
-                      )}
-                    </div>
-                  </Field>
-                  <div className="grid grid-cols-2 gap-4">
-                    <Field label="Expiration" htmlFor="pay-exp" error={errors.expiry}>
-                      <input
-                        id="pay-exp"
-                        className={inputCls}
-                        inputMode="numeric"
-                        autoComplete="cc-exp"
-                        value={expiry}
-                        onChange={(e) => setExpiry(formatExpiry(e.target.value))}
-                        placeholder="MM/AA"
-                      />
-                    </Field>
-                    <Field label="CVC" htmlFor="pay-cvc" error={errors.cvc}>
-                      <input
-                        id="pay-cvc"
-                        className={inputCls}
-                        inputMode="numeric"
-                        autoComplete="cc-csc"
-                        maxLength={4}
-                        value={cvc}
-                        onChange={(e) => setCvc(e.target.value.replace(/\D/g, ''))}
-                        placeholder="123"
-                      />
-                    </Field>
-                  </div>
-                </>
-              )}
-
-              {method === 'paypal' && (
-                <Field
-                  label="E-mail PayPal"
-                  htmlFor="pay-email"
-                  error={errors.email}
-                  hint="Vous serez redirigé vers PayPal pour confirmer le paiement."
-                >
+          {/* ── Champs selon la méthode ───────────────────────────── */}
+          <div className="mt-6 space-y-4">
+            {method === 'card' && (
+              <>
+                <Field label="Titulaire" htmlFor="pay-name" error={errors.cardName}>
                   <input
-                    id="pay-email"
-                    type="email"
-                    className={inputCls}
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="vous@exemple.com"
+                    id="pay-name" className={inputCls} autoComplete="cc-name"
+                    value={cardName} onChange={(e) => setCardName(e.target.value)}
+                    placeholder="Nom Prénom" disabled={busy}
                   />
                 </Field>
-              )}
-
-              {(method === 'wave' || method === 'orange') && (
-                <div className="grid grid-cols-[auto_1fr] gap-3">
-                  <Field label="Pays" htmlFor="pay-dial">
-                    <select
-                      id="pay-dial"
-                      className={`${inputCls} pr-8`}
-                      value={dial}
-                      onChange={(e) => setDial(e.target.value)}
-                    >
-                      {DIAL_CODES.map((d) => (
-                        <option key={d.code} value={d.code} className="bg-mineral-900">
-                          {d.code} {d.label}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field
-                    label={`Numéro ${method === 'wave' ? 'Wave' : 'Orange Money'}`}
-                    htmlFor="pay-phone"
-                    error={errors.phone}
-                    hint="Vous validerez le paiement sur votre téléphone."
-                  >
+                <Field label="Numéro de carte" htmlFor="pay-number" error={errors.cardNumber}>
+                  <input
+                    id="pay-number" className={inputCls} inputMode="numeric"
+                    autoComplete="cc-number" value={cardNumber}
+                    onChange={(e) => setCardNumber(formatCard(e.target.value))}
+                    placeholder="0000 0000 0000 0000" disabled={busy}
+                  />
+                </Field>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field label="Expiration" htmlFor="pay-exp" error={errors.expiry}>
                     <input
-                      id="pay-phone"
-                      type="tel"
-                      className={inputCls}
-                      inputMode="tel"
-                      autoComplete="tel-national"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value.replace(/[^\d\s]/g, ''))}
-                      placeholder="07 00 00 00 00"
+                      id="pay-exp" className={inputCls} inputMode="numeric"
+                      autoComplete="cc-exp" value={expiry}
+                      onChange={(e) => setExpiry(formatExpiry(e.target.value))}
+                      placeholder="MM/AA" disabled={busy}
+                    />
+                  </Field>
+                  <Field label="CVC" htmlFor="pay-cvc" error={errors.cvc}>
+                    <input
+                      id="pay-cvc" className={inputCls} inputMode="numeric"
+                      autoComplete="cc-csc" maxLength={4} value={cvc}
+                      onChange={(e) => setCvc(e.target.value.replace(/\D/g, ''))}
+                      placeholder="123" disabled={busy}
                     />
                   </Field>
                 </div>
+              </>
+            )}
+
+            {method === 'paypal' && (
+              <p className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-stone-400">
+                Vous serez redirigé vers PayPal pour finaliser le paiement.
+              </p>
+            )}
+
+            {(method === 'wave' || method === 'orange') && (
+              <div className="grid grid-cols-[auto_1fr] gap-3">
+                <Field label="Pays" htmlFor="pay-dial">
+                  <select
+                    id="pay-dial" className={`${inputCls} pr-8`}
+                    value={dial} onChange={(e) => setDial(e.target.value)} disabled={busy}
+                  >
+                    {DIAL_CODES.map((d) => (
+                      <option key={d.code} value={d.code} className="bg-mineral-900">
+                        {d.code} {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label={method === 'wave' ? 'Numéro Wave' : 'Numéro Orange Money'}
+                  htmlFor="pay-phone"
+                  error={errors.phone}
+                  hint="Vous validerez le paiement sur votre téléphone."
+                >
+                  <input
+                    id="pay-phone" type="tel" className={inputCls} inputMode="tel"
+                    autoComplete="tel-national" value={phone}
+                    onChange={(e) => setPhone(e.target.value.replace(/[^\d\s]/g, ''))}
+                    placeholder="07 00 00 00 00" disabled={busy}
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
+
+          {/* ── hCaptcha ──────────────────────────────────────────── */}
+          <div className="mt-6 flex flex-col items-start gap-1">
+            <HCaptcha
+              ref={captchaRef}
+              onVerify={(token) => {
+                setCaptchaToken(token)
+                setErrors((prev) => ({ ...prev, captcha: undefined }))
+              }}
+              onExpire={() => setCaptchaToken(null)}
+            />
+            {errors.captcha && (
+              <p role="alert" className="text-xs text-red-400">{errors.captcha}</p>
+            )}
+          </div>
+
+          {/* ── Erreur GeniusPay ──────────────────────────────────── */}
+          {payError && (
+            <div className="mt-4 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-400">
+              {(payError as Error).message ?? 'Erreur de paiement. Veuillez réessayer.'}
+            </div>
+          )}
+
+          {/* ── Bouton ───────────────────────────────────────────── */}
+          <div className="mt-7">
+            <MagneticButton
+              type="submit"
+              variant="primary"
+              disabled={busy}
+              className="w-full"
+            >
+              {busy ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" />
+                  {isSending ? 'Envoi des fiches…' : 'Traitement en cours…'}
+                </>
+              ) : (
+                <><Lock size={16} /> Payer {total}</>
               )}
-            </div>
+            </MagneticButton>
+          </div>
 
-            <div className="mt-7">
-              <MagneticButton type="submit" variant="primary" disabled={status === 'processing'} className="w-full">
-                {status === 'processing' ? (
-                  <>
-                    <Loader2 size={18} className="animate-spin" /> Traitement en cours…
-                  </>
-                ) : (
-                  <>
-                    <Lock size={16} /> Payer {total}
-                  </>
-                )}
-              </MagneticButton>
-            </div>
-
-            <p className="mt-4 text-center text-xs text-stone-500">
-              Mode démonstration : aucune somme n’est débitée et aucune donnée n’est enregistrée.
-            </p>
-          </form>
-        )}
+          <p className="mt-4 text-center text-xs text-stone-500">
+            Paiement sécurisé via GeniusPay · Vos PDF seront envoyés par e-mail après confirmation.
+          </p>
+        </form>
       </motion.div>
     </motion.div>
   )
