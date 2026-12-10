@@ -42,7 +42,7 @@ export default function HomePage() {
 
   return (
     <div className="relative">
-      {/* Page d'accueil — cachée instantanément quand un animal est sélectionné */}
+      {/* Contenu accueil — caché instantanément quand un détail est ouvert */}
       <div style={{ display: selected ? 'none' : 'block' }}>
         <Hero
           onSelectSpecies={handleSelect}
@@ -56,8 +56,33 @@ export default function HomePage() {
         <WorldStatsSection />
         <FieldNotes />
         <ScienceSection />
+        <SpeciesGrid
+          query={query}
+          onQueryChange={setQuery}
+          category={category}
+          onCategoryChange={setCategory}
+          onSelect={handleSelect}
+        />
         <MarketingCTA />
       </div>
+
+      {/* Détail espèce — monté avec animation dès le clic */}
+      {selected && (
+        <motion.div
+          key={selected.id}
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          className="pb-24"
+        >
+          <SpeciesDetail
+            species={selected}
+            onBack={handleBack}
+            onSelect={handleSelect}
+            onPremium={() => navigate('/premium')}
+          />
+        </motion.div>
+      )}
     </div>
   )
 }
