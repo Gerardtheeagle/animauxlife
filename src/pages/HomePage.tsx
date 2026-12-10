@@ -56,13 +56,13 @@ export default function HomePage() {
         <WorldStatsSection />
         <FieldNotes />
         <ScienceSection />
-        <SpeciesGrid
+        {/* <SpeciesGrid
           query={query}
           onQueryChange={setQuery}
           category={category}
           onCategoryChange={setCategory}
           onSelect={handleSelect}
-        />
+        /> */}
         <MarketingCTA />
       </div>
 
@@ -75,12 +75,12 @@ export default function HomePage() {
           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
           className="pb-24"
         >
-          <SpeciesDetail
+          {/* <SpeciesDetail
             species={selected}
             onBack={handleBack}
             onSelect={handleSelect}
             onPremium={() => navigate('/premium')}
-          />
+          /> */}
         </motion.div>
       )}
     </div>
