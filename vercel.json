@@ -1,11 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/api-geniuspay/(.*)",
-      "destination": "https://geniuspay.ci/api/v1/merchant/$1"
-    },
-    {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]
