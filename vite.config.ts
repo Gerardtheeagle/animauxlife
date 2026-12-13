@@ -65,18 +65,18 @@ export default defineConfig(({ mode }) => {
       },
     },
     // En local uniquement : joue le rôle de api/payments.js
-    server: {
-      proxy: {
-        '/api/payments': {
-          target: 'https://geniuspay.ci',
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/payments/, '/api/v1/merchant/payments'),
-          headers: {
-            'X-API-Key': env.VITE_GENIUSPAY_PUBLIC_KEY ?? '',
-            'X-API-Secret': env.GENIUSPAY_API_SECRET ?? '',
-          },
-        },
-      },
-    },
+    // server: {
+    //   proxy: {
+    //     '/api/payments': {
+    //       target: 'https://geniuspay.ci',
+    //       changeOrigin: true,
+    //       rewrite: (path) => path.replace(/^\/api\/payments/, '/api/v1/merchant/payments'),
+    //       headers: {
+    //         'X-API-Key': env.VITE_GENIUSPAY_PUBLIC_KEY ?? '',
+    //         'X-API-Secret': env.GENIUSPAY_API_SECRET ?? '',
+    //       },
+    //     },
+    //   },
+    // },
   }
 })

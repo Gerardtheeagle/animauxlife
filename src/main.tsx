@@ -104,8 +104,9 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
       <GeniusPayProvider
         config={{
           apiKey: import.meta.env.VITE_GENIUSPAY_PUBLIC_KEY,
+          sandbox: false, // Vrai en local, faux sur Vercel
           // Les paiements passent par la fonction serveur api/payments.js
-          baseUrl: '/api',
+          // baseUrl: '/api',
         }}
       >
         <App />
