@@ -25,7 +25,7 @@ export const CURRENCIES: CurrencyOption[] = [
  * pour ajuster les prix, ou remplacez-le par un appel à votre API.
  */
 export const PRICES: Record<CurrencyCode, Record<Billing, number>> = {
-  EUR: { monthly: 0.10, annual: 12.99, bundle: 15.00 },
+  EUR: { monthly: 1.99, annual: 12.99, bundle: 15.00 },
   USD: { monthly: 6.49, annual: 13.99, bundle: 16.00 },
   XOF: { monthly: 3900, annual: 8500, bundle: 9800 },
   XAF: { monthly: 3900, annual: 8500, bundle: 9800 },
