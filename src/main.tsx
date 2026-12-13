@@ -98,15 +98,37 @@ import { GeniusPayProvider } from 'geniuspay-react'
 import App from './App'
 import './index.css'
 
+// Patch fetch : redirige les appels GeniusPay vers le proxy Vercel
+const originalFetch = window.fetch
+window.fetch = async (input, init) => {
+  const urlString = typeof input === 'string' ? input : (input instanceof Request ? input.url : '')
+
+  if (urlString.includes('geniuspay.ci')) {
+    const url = new URL(urlString)
+    // Nettoie le double /payments
+    let pathname = url.pathname.replace('/payments/payments', '/payments')
+    // Transforme l'URL absolue en URL relative
+    const newUrl = `/api-geniuspay${pathname}${url.search}`
+
+    input = typeof input === 'string'
+      ? newUrl
+      : new Request(newUrl, {
+          method: (input as Request).method,
+          headers: (input as Request).headers,
+          body: (input as Request).body,
+        })
+  }
+  return originalFetch(input, init)
+}
+
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <BrowserRouter>
       <GeniusPayProvider
         config={{
           apiKey: import.meta.env.VITE_GENIUSPAY_PUBLIC_KEY,
-          sandbox: false, // Vrai en local, faux sur Vercel
-          // Les paiements passent par la fonction serveur api/payments.js
-          // baseUrl: '/api',
+          sandbox: false, // Force le mode production
+          // ❌ Ne pas ajouter de baseUrl
         }}
       >
         <App />
