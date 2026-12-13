@@ -859,9 +859,10 @@ export function PaymentModal({ billing, currency, onClose }: PaymentModalProps) 
     method === 'card'
       ? { email }
       : {
+          name: 'Client AnimauxLife',
           email,
-          phone:   `${dial}${phone.replace(/\D/g, '')}`,
-          country: DIAL_CODES.find((d) => d.code === dial)?.country,
+          phone: `${dial}${phone.replace(/\D/g, '')}`,
+          country: DIAL_CODES.find((d) => d.code === dial)?.country?.toLowerCase(),
         }
 
   const returnUrl = `${window.location.origin}/telechargement?plan=${billing}&email=${encodeURIComponent(email)}`
