@@ -106,7 +106,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
           apiKey: import.meta.env.VITE_GENIUSPAY_PUBLIC_KEY,
           sandbox: false,
           // Les paiements passent par la fonction serveur api/payments.js
-          baseUrl: '/api',
+          // baseUrl: '/api',
         }}
       >
         <App />
