@@ -543,7 +543,8 @@ export function PaymentModal({ billing, currency, onClose }: PaymentModalProps) 
       }
 
       window.location.href = payment.paymentUrl
-    } catch {
+    } catch (err) {
+       console.error('Erreur lors de l\'appel à GeniusPay:', err) // 👈 Ajoutez ceci
       // Le message d'erreur GeniusPay est affiché via payError
       resetCaptcha()
     }
